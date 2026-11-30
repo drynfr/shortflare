@@ -74,6 +74,18 @@ ShortFlare stores only `slug -> destination URL` in KV (never the hostname):
 
 ## Optional: Free WAF Rate Limiting Rule
 
-Cloudflare's Free Tier includes **1 free WAF Rate Limiting rule** per zone:
-- If using **Option A (`ADMIN_SECRET`)**, consider rate-limiting `URI Path equals /api/auth/login` (e.g., max 5 requests / 10 seconds per IP) for edge brute-force protection.
-- Or rate-limit `Hostname equals go.example.com` to guard your 100,000 daily KV reads against bots.
+Cloudflare's Free Tier includes **1 free WAF Rate Limiting rule** per zone (evaluated at the edge before Worker execution, so blocked spam consumes zero Worker/KV quota):
+
+1. Open your domain in **Cloudflare Dashboard** → **Security** → **Security rules** → **Create rule** → **Rate limiting rules**.
+2. Click **Edit expression** and paste:
+   - If using **Option A (`ADMIN_SECRET`)**, throttle login brute-force:
+     ```text
+     http.host eq "admin.example.com" and http.request.uri.path eq "/api/auth/login" and http.request.method eq "POST"
+     ```
+   - Or if using **Option B (Zero Trust)**, guard your 100,000 daily KV reads on `PUBLIC_HOST`:
+     ```text
+     http.host eq "go.example.com"
+     ```
+3. Set **When rate exceeds:** `5` requests per `10 seconds` (maximum period on Free plan), **Action:** `Block`, **Duration:** `10 seconds`, then click **Deploy**.
+
+> **Free Plan Note:** Cloudflare Free rate limiting is evaluated per edge location (colo) and fixed at a 10-second window/block. Combined with a 32+ character `ADMIN_SECRET`, this provides clean edge throttling at zero cost.
