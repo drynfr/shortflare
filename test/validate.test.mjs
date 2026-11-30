@@ -46,6 +46,22 @@ test('validateTargetUrl allows http/https and blocks dangerous schemes & self-re
       (err) => err instanceof ValidationError && err.code === 'SELF_REDIRECT',
     );
   }
+
+  // Block loopback, private network IPs (RFC1918), and cloud metadata endpoints
+  for (const privateTarget of [
+    'http://127.0.0.1:8080/admin',
+    'http://localhost:3000/api',
+    'http://169.254.169.254/latest/meta-data/',
+    'http://10.0.0.5/internal',
+    'http://172.16.5.4/router',
+    'http://192.168.1.1/setup',
+    'http://[::1]:8787/',
+  ]) {
+    assert.throws(
+      () => validateTargetUrl(privateTarget, hostCfg.allInternalHosts),
+      (err) => err instanceof ValidationError && err.code === 'INVALID_URL',
+    );
+  }
 });
 
 test('validateSlug normalizes case, enforces pattern, and blocks reserved paths', () => {

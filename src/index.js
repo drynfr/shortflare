@@ -1,7 +1,17 @@
-import { AuthError, isLocalDevRequest, verifyAdminAuth, verifyCsrfOrigin } from './auth.js';
+import {
+  AuthError,
+  clearAdminSessionCookie,
+  createAdminSessionCookie,
+  isLocalDevRequest,
+  resolveAuthMode,
+  timingSafeSecretEqual,
+  verifyAdminAuth,
+  verifyCsrfOrigin,
+} from './auth.js';
 import { handleApi, jsonResponse } from './api.js';
 import { handleRedirect } from './redirect.js';
-import { getHostConfig, normalizeHostname } from './validate.js';
+import { ValidationError, getHostConfig, normalizeHostname, readJsonBody } from './validate.js';
+import { APP_NAME, APP_VERSION, REPO_URL } from './version.js';
 
 const ADMIN_CSP = [
   "default-src 'self'",
@@ -17,40 +27,61 @@ const ADMIN_CSP = [
 
 const ADMIN_ASSET_HEADERS = {
   'Content-Security-Policy': ADMIN_CSP,
+  'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+  Vary: 'Cookie, Authorization, Cf-Access-Jwt-Assertion',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
 };
 
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Renders a CSP-compliant ('self' stylesheet) setup card instead of inline <style>.
+ */
 function renderSetupRequiredResponse(request, message, code = 'MISCONFIGURED', status = 503) {
   const url = new URL(request.url);
   if (url.pathname.startsWith('/api/')) {
     return jsonResponse({ error: message, code }, status);
   }
 
+  const safeCode = escapeHtml(code);
+  const safeMessage = escapeHtml(message);
+  const safeVersion = escapeHtml(`${APP_NAME} ${APP_VERSION}`);
+
   const html = `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Setup Required — ShortFlare</title>
-<style>
-:root{color-scheme:dark light;--bg:#141529;--card:#1D1E42;--bd:#323465;--fg:#FFFFFF;--muted:#A3A6C2;--ac:#684AFF}
-@media(prefers-color-scheme:light){:root{--bg:#F7F6FE;--card:#FFFFFF;--bd:#E6E8F0;--fg:#111827;--muted:#6B7280}}
-*{box-sizing:border-box;margin:0}
-body{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--fg);font:15px/1.6 Inter,system-ui,sans-serif}
-main{max-width:520px;width:100%;padding:32px;background:var(--card);border:1px solid var(--bd);border-radius:14px}
-.badge{display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(104,74,255,.15);color:var(--ac);font:600 12px/1.4 ui-monospace,monospace;margin-bottom:12px}
-h1{font-size:20px;margin-bottom:8px}
-p{color:var(--muted);font-size:14px}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Setup Required | ShortFlare</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<main>
-  <span class="badge">${code}</span>
-  <h1>ShortFlare configuration incomplete</h1>
-  <p>${message}</p>
-</main>
+  <div class="center-screen">
+    <main class="auth-card">
+      <div class="auth-brand">
+        <img src="/favicon.svg" width="38" height="38" alt="ShortFlare">
+        <span class="brand-name">Short<span class="brand-flare">Flare</span></span>
+      </div>
+      <span class="pill-badge pill-dev">${safeCode}</span>
+      <h1 class="setup-title">Configuration incomplete</h1>
+      <p class="setup-desc">${safeMessage}</p>
+    </main>
+    <footer class="app-footer">
+      <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer" class="footer-link">GitHub</a>
+      <span class="footer-sep">|</span>
+      <span class="footer-version">${safeVersion}</span>
+    </footer>
+  </div>
 </body>
 </html>`;
 
@@ -81,8 +112,112 @@ async function serveAdminAsset(request, env) {
   });
 }
 
+/**
+ * Handles /api/auth/status, /api/auth/login, and /api/auth/logout.
+ */
+async function handleAuthEndpoints(request, url, env) {
+  const pathname = url.pathname.replace(/\/+$/, '');
+  const method = request.method.toUpperCase();
+  const modeInfo = resolveAuthMode(url, env);
+
+  if (modeInfo.mode === 'misconfigured') {
+    return jsonResponse({ error: modeInfo.reason, code: 'MISCONFIGURED' }, 503);
+  }
+
+  if (pathname === '/api/auth/status') {
+    if (method !== 'GET') {
+      return jsonResponse({ error: 'Method not allowed.', code: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'GET' });
+    }
+    try {
+      const authCtx = await verifyAdminAuth(request, url, env);
+      return jsonResponse({
+        authenticated: true,
+        authMode: authCtx.authMode,
+        user: authCtx.identity,
+        appName: APP_NAME,
+        version: APP_VERSION,
+        repoUrl: REPO_URL,
+      });
+    } catch {
+      return jsonResponse({
+        authenticated: false,
+        authMode: modeInfo.mode,
+        appName: APP_NAME,
+        version: APP_VERSION,
+        repoUrl: REPO_URL,
+      });
+    }
+  }
+
+  // Enforce strict CSRF check (Origin/Referer or X-Requested-With) on login/logout mutations
+  try {
+    verifyCsrfOrigin(request, url, { type: 'session-cookie' });
+  } catch (err) {
+    if (err instanceof AuthError) {
+      return jsonResponse({ error: err.message, code: err.code }, err.status);
+    }
+    return jsonResponse({ error: 'Forbidden.', code: 'FORBIDDEN' }, 403);
+  }
+
+  if (pathname === '/api/auth/login') {
+    if (method !== 'POST') {
+      return jsonResponse({ error: 'Method not allowed.', code: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'POST' });
+    }
+    if (modeInfo.mode !== 'admin-secret') {
+      return jsonResponse({ error: 'Password sign-in is not enabled on this Worker.', code: 'BAD_REQUEST' }, 400);
+    }
+
+    let body;
+    try {
+      body = await readJsonBody(request);
+    } catch (err) {
+      if (err instanceof ValidationError) {
+        return jsonResponse({ error: err.message, code: err.code }, err.status);
+      }
+      return jsonResponse({ error: 'Invalid request body.', code: 'BAD_REQUEST' }, 400);
+    }
+
+    const candidate = typeof body.secret === 'string' ? body.secret.trim() : '';
+    const valid = await timingSafeSecretEqual(candidate, modeInfo.adminSecret);
+    if (!valid) {
+      return jsonResponse({ error: 'Unauthorized', code: 'UNAUTHORIZED' }, 401);
+    }
+
+    const setCookie = await createAdminSessionCookie(url, modeInfo.adminSecret);
+    return jsonResponse(
+      { ok: true, authenticated: true, authMode: 'admin-secret', user: 'admin' },
+      200,
+      { 'Set-Cookie': setCookie },
+    );
+  }
+
+  if (pathname === '/api/auth/logout') {
+    if (method !== 'POST') {
+      return jsonResponse({ error: 'Method not allowed.', code: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'POST' });
+    }
+    return jsonResponse(
+      { ok: true, authenticated: false },
+      200,
+      { 'Set-Cookie': clearAdminSessionCookie(url) },
+    );
+  }
+
+  return jsonResponse({ error: 'Auth endpoint not found.', code: 'NOT_FOUND' }, 404);
+}
+
 export default {
   async fetch(request, env, _ctx) {
+    const url = new URL(request.url);
+
+    // Allow styling & favicon on setup-required screens while keeping PUBLIC_HOST strictly isolated
+    const reqHost = normalizeHostname(url.hostname);
+    const hostConfig = getHostConfig(env);
+    const isPublicHost = hostConfig.publicHosts.includes(reqHost);
+
+    if (!isPublicHost && (url.pathname === '/styles.css' || url.pathname === '/favicon.svg') && env?.ASSETS) {
+      return serveAdminAsset(request, env);
+    }
+
     if (!env || !env.LINKS_KV) {
       return renderSetupRequiredResponse(
         request,
@@ -90,9 +225,6 @@ export default {
       );
     }
 
-    const url = new URL(request.url);
-    const reqHost = normalizeHostname(url.hostname);
-    const hostConfig = getHostConfig(env);
     const isLocalDev = isLocalDevRequest(url, env);
 
     // 1. Local development routing (strictly double-gated to DEV_MODE=true AND loopback host)
@@ -101,21 +233,41 @@ export default {
         const subPath = url.pathname.slice('/_go'.length) || '/';
         return handleRedirect(request, subPath, env);
       }
+      if (url.pathname.startsWith('/api/auth/')) {
+        return handleAuthEndpoints(request, url, env);
+      }
       return handleAuthenticatedAdmin(request, url, env, {
         authenticated: true,
         devMode: true,
+        authMode: 'local-dev',
         identity: 'dev@localhost',
         type: 'local-dev',
       });
     }
 
     // 2. Public redirect hosts (PUBLIC_HOST + PUBLIC_HOST_ALIASES)
-    if (hostConfig.publicHosts.includes(reqHost)) {
+    if (isPublicHost) {
       return handleRedirect(request, url.pathname, env);
     }
 
-    // 3. Admin host (Cloudflare Zero Trust Access + RS256 JWT verification)
+    // 3. Admin host (Supports Cloudflare Zero Trust Access OR Built-in ADMIN_SECRET)
     if (hostConfig.adminHost && reqHost === hostConfig.adminHost) {
+      const modeInfo = resolveAuthMode(url, env);
+      if (modeInfo.mode === 'misconfigured') {
+        return renderSetupRequiredResponse(request, modeInfo.reason, 'MISCONFIGURED', 503);
+      }
+
+      if (url.pathname.startsWith('/api/auth/')) {
+        return handleAuthEndpoints(request, url, env);
+      }
+
+      // In admin-secret mode, serve static SPA shell files so the browser can render the login screen.
+      // All /api/* data endpoints remain strictly gated by verifyAdminAuth below.
+      const isApiRoute = url.pathname === '/api' || url.pathname.startsWith('/api/');
+      if (modeInfo.mode === 'admin-secret' && !isApiRoute) {
+        return serveAdminAsset(request, env);
+      }
+
       try {
         const authContext = await verifyAdminAuth(request, url, env);
         return await handleAuthenticatedAdmin(request, url, env, authContext);
@@ -124,7 +276,7 @@ export default {
           if (err.status === 503) {
             return renderSetupRequiredResponse(request, err.message, err.code, 503);
           }
-          if (url.pathname.startsWith('/api/')) {
+          if (isApiRoute) {
             return jsonResponse({ error: err.message, code: err.code }, err.status);
           }
           return new Response(err.message, {
@@ -151,7 +303,7 @@ export default {
 async function handleAuthenticatedAdmin(request, url, env, authContext) {
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
     try {
-      verifyCsrfOrigin(request, url);
+      verifyCsrfOrigin(request, url, authContext);
     } catch (err) {
       if (err instanceof AuthError) {
         return jsonResponse({ error: err.message, code: err.code }, err.status);

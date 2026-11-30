@@ -4,11 +4,13 @@
 
 ShortFlare uses multiple independent security layers:
 
-1. **Edge Zero Trust Gate (Layer 1):** `ADMIN_HOST` is fronted by Cloudflare Access, blocking unauthenticated requests before Worker execution.
-2. **Worker Cryptographic JWT Verification (Layer 2):** Because `run_worker_first = true` is set on Static Assets, the Worker executes *before* serving any HTML/JS/CSS or `/api/*` route, verifying `Cf-Access-Jwt-Assertion` against your team's JWKS endpoint (`RS256` only, strict `iss` and `aud` checks).
-3. **Disabled Secondary Entrypoints:** `workers_dev = false` and `preview_urls = false` prevent attackers from bypassing Cloudflare Access via `*.workers.dev` URLs.
-4. **Double-Gated `DEV_MODE`:** Local authentication bypass requires **both** `DEV_MODE=true` **and** a loopback hostname (`localhost`, `127.0.0.1`, `::1`). Accidentally setting `DEV_MODE=true` in production Dashboard variables cannot disable authentication on a public domain.
-5. **Stored XSS & Loop Prevention:** Destination URLs are validated via `new URL()` on both write and redirect, allowing strictly `http:` and `https:` schemes (blocking `javascript:`, `data:`, `vbscript:`) and rejecting self-redirects to `PUBLIC_HOST`, `PUBLIC_HOST_ALIASES`, or `ADMIN_HOST`.
+1. **Hybrid Authentication (Zero Trust OR HKDF `ADMIN_SECRET`):**
+   - **Zero Trust Mode:** `ADMIN_HOST` is fronted by Cloudflare Access at the edge AND verified inside the Worker via `Cf-Access-Jwt-Assertion` (`RS256` JWKS, strict `iss` and `aud`).
+   - **`ADMIN_SECRET` Mode:** Enforces `>= 32` characters, verifies secrets via SHA-256 + `timingSafeEqual` (preventing length/timing leaks), derives a dedicated cookie-signing subkey via **HKDF-SHA256**, issues host-bound `__Host-sf_session` (`HttpOnly; Secure; SameSite=Strict; Path=/`) cookies verified signature-first, and returns uniform `401 Unauthorized` responses.
+2. **Cache-Poisoning & Isolate Safety:** Zero request/session state is stored in global isolate variables, and all admin/API responses emit `Cache-Control: no-store, no-cache, must-revalidate, private` with `Vary: Cookie, Authorization, Cf-Access-Jwt-Assertion` and zero permissive CORS headers.
+3. **Disabled Secondary Entrypoints:** `workers_dev = false` and `preview_urls = false` prevent bypassing custom-domain rules via `*.workers.dev`.
+4. **Double-Gated `DEV_MODE`:** Local authentication bypass requires **both** `DEV_MODE=true` **and** a loopback hostname (`localhost`, `127.0.0.1`, `::1`).
+5. **Stored XSS, Private IP & Loop Prevention:** Destination URLs are validated via `new URL()` on both write and redirect, allowing strictly `http:` and `https:`, blocking loopback/RFC1918/metadata IPs (`127.0.0.1`, `169.254.169.254`, `10/8`, `172.16/12`, `192.168/16`, `::1`), and rejecting self-redirects to `PUBLIC_HOST`, `PUBLIC_HOST_ALIASES`, or `ADMIN_HOST`.
 6. **Strict CSP & Zero Third-Party Leaks:** Admin UI uses `default-src 'self'`, `textContent`-only DOM rendering, and zero third-party CDN or external favicon requests.
 
 ---

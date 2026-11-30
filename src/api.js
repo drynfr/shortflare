@@ -10,10 +10,12 @@ import {
   validateSlug,
   validateTargetUrl,
 } from './validate.js';
+import { APP_NAME, APP_VERSION, REPO_URL } from './version.js';
 
 const API_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
-  'Cache-Control': 'no-store',
+  'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+  Vary: 'Cookie, Authorization, Cf-Access-Jwt-Assertion',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
@@ -55,7 +57,8 @@ export async function handleApi(request, url, env, authContext) {
       }
       return jsonResponse({
         ok: true,
-        appName: 'ShortFlare',
+        appName: APP_NAME,
+        version: APP_VERSION,
         devMode: Boolean(authContext.devMode),
       });
     }
@@ -70,7 +73,10 @@ export async function handleApi(request, url, env, authContext) {
         : '';
 
       return jsonResponse({
-        appName: 'ShortFlare',
+        appName: APP_NAME,
+        version: APP_VERSION,
+        repoUrl: REPO_URL,
+        authMode: authContext.authMode || 'cf-access',
         publicHost: hostConfig.publicHost || url.host,
         publicHostAliases: hostConfig.publicHostAliases,
         adminHost: hostConfig.adminHost || url.hostname,

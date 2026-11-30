@@ -19,6 +19,9 @@ const shortExpiryDateFmt = new Intl.DateTimeFormat(undefined, {
 const state = {
   config: {
     appName: 'ShortFlare',
+    version: '1.1.0',
+    repoUrl: 'https://github.com/drynfr/shortflare',
+    authMode: 'cf-access',
     publicHost: window.location.host,
     publicHostAliases: [],
     adminHost: window.location.hostname,
@@ -44,6 +47,16 @@ const state = {
 
 // DOM References
 const el = {
+  loginScreen: document.getElementById('login-screen'),
+  loginForm: document.getElementById('login-form'),
+  inputLoginSecret: document.getElementById('input-login-secret'),
+  btnToggleSecret: document.getElementById('btn-toggle-secret'),
+  loginFeedback: document.getElementById('login-feedback'),
+  btnLoginSubmit: document.getElementById('btn-login-submit'),
+  loginSpinner: document.getElementById('login-spinner'),
+  loginSubmitLabel: document.getElementById('login-submit-label'),
+  appShell: document.getElementById('app-shell'),
+
   devBadge: document.getElementById('dev-badge'),
   activeHostLabel: document.getElementById('active-host-label'),
   sessionBanner: document.getElementById('session-banner'),
@@ -54,6 +67,7 @@ const el = {
   btnImportOpen: document.getElementById('btn-import-open'),
   btnSettingsOpen: document.getElementById('btn-settings-open'),
   btnTheme: document.getElementById('btn-theme'),
+  btnLogout: document.getElementById('btn-logout'),
   iconSun: document.getElementById('icon-sun'),
   iconMoon: document.getElementById('icon-moon'),
 
@@ -115,6 +129,7 @@ const el = {
 
   modalSettings: document.getElementById('modal-settings'),
   setUser: document.getElementById('set-user'),
+  setAuthMode: document.getElementById('set-auth-mode'),
   setPublicHost: document.getElementById('set-public-host'),
   setAliases: document.getElementById('set-aliases'),
   setAdminHost: document.getElementById('set-admin-host'),
@@ -157,12 +172,22 @@ async function apiFetch(path, options = {}) {
     ...options,
     redirect: 'manual',
     headers: {
+      'X-Requested-With': 'ShortFlare',
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       ...(options.headers || {}),
     },
   });
 
-  if (res.type === 'opaqueredirect' || res.status === 401) {
+  if (res.type === 'opaqueredirect') {
+    el.sessionBanner.hidden = false;
+    throw new Error('Session expired. Reload the page to sign in again.');
+  }
+
+  if (res.status === 401 && path !== '/api/auth/login') {
+    if (state.config.authMode === 'admin-secret') {
+      showLoginScreen('Session expired. Please sign in again.');
+      throw new Error('Sign in required.');
+    }
     el.sessionBanner.hidden = false;
     throw new Error('Session expired. Reload the page to sign in again.');
   }
@@ -762,8 +787,111 @@ function renderPagination(totalFiltered, startIdx, shownCount, totalPages) {
 }
 
 /* ==========================================================================
-   Boot & CRUD Flows
+   Boot, Auth Gate & CRUD Flows
    ========================================================================== */
+function syncFooterVersion(appName, version, repoUrl) {
+  const label = `${appName || 'ShortFlare'} ${version || '1.1.0'}`;
+  for (const node of document.querySelectorAll('.js-version-label')) {
+    node.textContent = label;
+    if (repoUrl) {
+      node.href = `${repoUrl.replace(/\/+$/, '')}/blob/main/CHANGELOG.md`;
+    }
+  }
+  if (repoUrl) {
+    for (const link of document.querySelectorAll('.js-repo-link')) {
+      link.href = repoUrl;
+    }
+  }
+}
+
+function showLoginScreen(message = '') {
+  el.appShell.hidden = true;
+  el.loginScreen.hidden = false;
+  if (message) {
+    el.loginFeedback.textContent = message;
+    el.loginFeedback.hidden = false;
+  } else {
+    el.loginFeedback.hidden = true;
+  }
+  el.inputLoginSecret.focus();
+}
+
+async function bootApp() {
+  try {
+    const status = await apiFetch('/api/auth/status');
+    state.config.authMode = status.authMode || state.config.authMode;
+    syncFooterVersion(status.appName, status.version, status.repoUrl);
+
+    if (!status.authenticated && status.authMode === 'admin-secret') {
+      showLoginScreen();
+      return;
+    }
+
+    el.loginScreen.hidden = true;
+    el.appShell.hidden = false;
+    await loadInitialData(false);
+  } catch (err) {
+    el.loginScreen.hidden = true;
+    el.appShell.hidden = false;
+    el.linksTbody.replaceChildren();
+    const tr = document.createElement('tr');
+    tr.className = 'state-row';
+    const td = document.createElement('td');
+    td.colSpan = 6;
+    td.textContent = err.message || 'Could not connect to ShortFlare API.';
+    tr.appendChild(td);
+    el.linksTbody.appendChild(tr);
+  }
+}
+
+async function handleLoginSubmit(e) {
+  e.preventDefault();
+  const secret = el.inputLoginSecret.value.trim();
+  if (!secret) {
+    el.loginFeedback.textContent = 'Enter your admin secret.';
+    el.loginFeedback.hidden = false;
+    return;
+  }
+
+  el.loginFeedback.hidden = true;
+  el.btnLoginSubmit.disabled = true;
+  el.loginSpinner.hidden = false;
+  el.loginSubmitLabel.textContent = 'Signing in…';
+
+  try {
+    await apiFetch('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ secret }),
+    });
+    el.inputLoginSecret.value = '';
+    el.loginScreen.hidden = true;
+    el.appShell.hidden = false;
+    await loadInitialData(false);
+  } catch (err) {
+    el.loginFeedback.textContent = err.message || 'Sign-in failed.';
+    el.loginFeedback.hidden = false;
+  } finally {
+    el.btnLoginSubmit.disabled = false;
+    el.loginSpinner.hidden = true;
+    el.loginSubmitLabel.textContent = 'Sign in';
+  }
+}
+
+async function handleLogout() {
+  el.btnLogout.disabled = true;
+  try {
+    await apiFetch('/api/auth/logout', { method: 'POST' });
+    state.links = [];
+    closeAllModals();
+    showLoginScreen();
+    showToast('Signed out');
+  } catch (err) {
+    showToast(err.message || 'Sign-out failed');
+  } finally {
+    el.btnLogout.disabled = false;
+  }
+}
+
 async function loadInitialData(showRefreshToast = false) {
   el.btnRefresh.disabled = true;
   el.iconRefresh.classList.add('is-spinning');
@@ -776,7 +904,9 @@ async function loadInitialData(showRefreshToast = false) {
     state.config = cfg;
     state.links = Array.isArray(listData.links) ? listData.links : [];
 
+    syncFooterVersion(cfg.appName, cfg.version, cfg.repoUrl);
     el.devBadge.hidden = !cfg.devMode;
+    el.btnLogout.hidden = cfg.authMode !== 'admin-secret';
     const aliasCount = (cfg.publicHostAliases || []).length;
     el.activeHostLabel.textContent = aliasCount > 0
       ? `${cfg.publicHost} (+${aliasCount} alias${aliasCount > 1 ? 'es' : ''})`
@@ -1161,8 +1291,16 @@ function closeAllHostMenus() {
   }
 }
 
+function formatAuthModeLabel(mode) {
+  if (mode === 'cf-access') return 'Cloudflare Access';
+  if (mode === 'admin-secret') return 'Admin Secret';
+  if (mode === 'local-dev') return 'Local Dev';
+  return mode || 'Not set';
+}
+
 function openSettingsModal() {
   el.setUser.textContent = state.config.user || 'Not set';
+  el.setAuthMode.textContent = formatAuthModeLabel(state.config.authMode);
   el.setPublicHost.textContent = state.config.publicHost || 'Not set';
   el.setAliases.textContent = (state.config.publicHostAliases || []).join(', ') || 'None';
   el.setAdminHost.textContent = state.config.adminHost || 'Not set';
@@ -1189,6 +1327,12 @@ function isTypingContext(target) {
    ========================================================================== */
 function bindEvents() {
   el.btnTheme.addEventListener('click', toggleTheme);
+  el.btnLogout.addEventListener('click', handleLogout);
+  el.loginForm.addEventListener('submit', handleLoginSubmit);
+  el.btnToggleSecret.addEventListener('click', () => {
+    const nextType = el.inputLoginSecret.type === 'password' ? 'text' : 'password';
+    el.inputLoginSecret.type = nextType;
+  });
   el.btnRefresh.addEventListener('click', () => loadInitialData(true));
   el.btnExport.addEventListener('click', handleExportJson);
   el.btnImportOpen.addEventListener('click', openImportModal);
@@ -1342,7 +1486,7 @@ function bindEvents() {
       return;
     }
 
-    if (isTypingContext(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isTypingContext(e.target) || e.metaKey || e.ctrlKey || e.altKey || el.appShell.hidden) return;
 
     if (e.key === '/') {
       e.preventDefault();
@@ -1363,4 +1507,4 @@ function bindEvents() {
 
 initTheme();
 bindEvents();
-loadInitialData();
+bootApp();

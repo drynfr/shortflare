@@ -204,7 +204,65 @@ export function generateRandomSlug(length = 6) {
 }
 
 /**
- * Validates a destination URL (http/https only, <= 2048 chars, no self-redirect loops).
+ * Detects loopback, link-local (169.254.169.254), RFC1918 private IPs, and .localhost targets.
+ */
+export function isPrivateOrReservedHost(rawHost) {
+  const host = normalizeHostname(rawHost);
+  if (!host) return true;
+
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host === '0.0.0.0' ||
+    host === '::' ||
+    host === '::1'
+  ) {
+    return true;
+  }
+
+  // IPv6 private / link-local / IPv4-mapped loopback
+  if (host.includes(':')) {
+    if (
+      host.startsWith('fc') ||
+      host.startsWith('fd') ||
+      host.startsWith('fe8') ||
+      host.startsWith('fe9') ||
+      host.startsWith('fea') ||
+      host.startsWith('feb') ||
+      host.startsWith('::ffff:127.') ||
+      host.startsWith('::ffff:10.') ||
+      host.startsWith('::ffff:192.168.') ||
+      host.startsWith('::ffff:169.254.')
+    ) {
+      return true;
+    }
+  }
+
+  // IPv4 numeric check
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const octets = ipv4Match.slice(1).map(Number);
+    if (octets.some((n) => n > 255)) return true;
+    const [a, b] = octets;
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Validates a destination URL (http/https only, <= 2048 chars, no private IPs or self-redirect loops).
  */
 export function validateTargetUrl(rawUrl, blockedHosts = new Set()) {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
@@ -235,6 +293,14 @@ export function validateTargetUrl(rawUrl, blockedHosts = new Set()) {
     throw new ValidationError(
       `Destination URL cannot point back to shortener or admin host (${targetHost}).`,
       'SELF_REDIRECT',
+      400,
+    );
+  }
+
+  if (isPrivateOrReservedHost(targetHost)) {
+    throw new ValidationError(
+      'Destination URL cannot target localhost, private network IPs, or metadata endpoints.',
+      'INVALID_URL',
       400,
     );
   }

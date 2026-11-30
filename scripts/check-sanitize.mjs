@@ -12,6 +12,10 @@ const BINARY_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '
 const OWNER_TOKEN = ['dry', 'nfr'].join('');
 const LEGACY_NAME = ['flare', 'link'].join('');
 
+// Only the public upstream GitHub repository URL is allowed to reference the GitHub org/user slug.
+// Any personal domain (e.g. <owner>.my.id), email, or account identifier remains strictly blocked.
+const ALLOWED_PUBLIC_REPO_RE = new RegExp(`https://github\\.com/${OWNER_TOKEN}/shortflare`, 'gi');
+
 const ALLOWED_ACCESS_DOMAINS = new Set([
   'your-team.cloudflareaccess.com',
   'myteam.cloudflareaccess.com',
@@ -47,7 +51,8 @@ function walk(dir) {
 
     lines.forEach((line, idx) => {
       const lineNo = idx + 1;
-      const lower = line.toLowerCase();
+      const scrubbedLine = line.replace(ALLOWED_PUBLIC_REPO_RE, 'https://github.com/PUBLIC_REPO/shortflare');
+      const lower = scrubbedLine.toLowerCase();
 
       if (lower.includes(OWNER_TOKEN)) {
         findings.push(`${relPath}:${lineNo} -> Forbidden personal identifier "${OWNER_TOKEN}"`);
@@ -57,17 +62,19 @@ function walk(dir) {
         findings.push(`${relPath}:${lineNo} -> Leftover legacy project name "${LEGACY_NAME}"`);
       }
 
+      if (entry === 'wrangler.toml' && /\b(admin_secret|cf_access_aud|cf_access_team_domain)\s*=/i.test(line)) {
+        findings.push(`${relPath}:${lineNo} -> Secret variable must never be defined in wrangler.toml`);
+      }
+
       if (!isLockfile) {
-        // Check real Cloudflare Access team domains
-        const accessMatches = line.match(/[a-z0-9-]+\.cloudflareaccess\.com/gi) || [];
+        const accessMatches = scrubbedLine.match(/[a-z0-9-]+\.cloudflareaccess\.com/gi) || [];
         for (const match of accessMatches) {
           if (!ALLOWED_ACCESS_DOMAINS.has(match.toLowerCase())) {
             findings.push(`${relPath}:${lineNo} -> Non-placeholder Access domain "${match}"`);
           }
         }
 
-        // Check email addresses
-        const emailMatches = line.match(/[a-zA-Z0-9._%+-]+@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|localhost)/g) || [];
+        const emailMatches = scrubbedLine.match(/[a-zA-Z0-9._%+-]+@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|localhost)/g) || [];
         for (const email of emailMatches) {
           const domain = email.split('@')[1].toLowerCase();
           if (!ALLOWED_EMAIL_DOMAINS.has(domain)) {
@@ -75,8 +82,7 @@ function walk(dir) {
           }
         }
 
-        // Check 64-hex Access AUD tags (excluding repeated placeholder chars like aaaa... or 0000...)
-        const hex64Matches = line.match(/\b[a-f0-9]{64}\b/gi) || [];
+        const hex64Matches = scrubbedLine.match(/\b[a-f0-9]{64}\b/gi) || [];
         for (const token of hex64Matches) {
           if (!/^([a-f0-9])\1{63}$/i.test(token)) {
             findings.push(`${relPath}:${lineNo} -> Potential 64-hex secret/AUD tag`);

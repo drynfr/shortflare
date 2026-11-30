@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
-import { AuthError, isLocalDevRequest, verifyAdminAuth, verifyCsrfOrigin } from '../src/auth.js';
+import {
+  AuthError,
+  createAdminSessionCookie,
+  isLocalDevRequest,
+  verifyAdminAuth,
+  verifyCsrfOrigin,
+} from '../src/auth.js';
 
 const ISSUER = 'https://test-team.cloudflareaccess.com';
 const AUD = 'a'.repeat(64);
@@ -132,5 +138,92 @@ test('verifyCsrfOrigin blocks cross-origin mutations while allowing same-origin 
         targetUrl,
       ),
     (err) => err instanceof AuthError && err.code === 'ORIGIN_MISMATCH' && err.status === 403,
+  );
+
+  // Cookie-authenticated POST with neither Origin, Referer, nor X-Requested-With -> blocked
+  assert.throws(
+    () =>
+      verifyCsrfOrigin(new Request(targetUrl, { method: 'POST' }), targetUrl, { type: 'session-cookie' }),
+    (err) => err instanceof AuthError && err.code === 'ORIGIN_MISMATCH' && err.status === 403,
+  );
+
+  // Cookie-authenticated POST with X-Requested-With: ShortFlare -> allowed
+  assert.doesNotThrow(() =>
+    verifyCsrfOrigin(
+      new Request(targetUrl, { method: 'POST', headers: { 'X-Requested-With': 'ShortFlare' } }),
+      targetUrl,
+      { type: 'session-cookie' },
+    ),
+  );
+});
+
+test('ADMIN_SECRET mode enforces >=32 chars, HKDF key separation, Bearer & HMAC session cookies, and uniform 401', async () => {
+  const adminUrl = new URL('https://admin.example.com/api/links');
+
+  // 1. Weak secret (<32 chars) -> 503 MISCONFIGURED
+  await assert.rejects(
+    () => verifyAdminAuth(new Request(adminUrl), adminUrl, { ADMIN_SECRET: 'short_secret_under_32_chars' }),
+    (err) => err instanceof AuthError && err.code === 'MISCONFIGURED' && err.status === 503,
+  );
+
+  const strongSecret = 'sf_test_secret_9876543210_abcdef_32plus!';
+  const env = { ADMIN_SECRET: strongSecret };
+
+  // 2. Valid Bearer token (for n8n / CLI) -> allowed
+  const bearerRes = await verifyAdminAuth(
+    new Request(adminUrl, { headers: { Authorization: `Bearer ${strongSecret}` } }),
+    adminUrl,
+    env,
+  );
+  assert.equal(bearerRes.authMode, 'admin-secret');
+  assert.equal(bearerRes.type, 'bearer-token');
+
+  // 3. Wrong Bearer token -> uniform 401 "Unauthorized"
+  await assert.rejects(
+    () =>
+      verifyAdminAuth(
+        new Request(adminUrl, { headers: { Authorization: 'Bearer wrong_secret_value_12345678901234' } }),
+        adminUrl,
+        env,
+      ),
+    (err) => err instanceof AuthError && err.status === 401 && err.message === 'Unauthorized',
+  );
+
+  // 4. Signed __Host-sf_session cookie works on matching host, fails on another host or after expiry
+  const setCookie = await createAdminSessionCookie(adminUrl, strongSecret, 1_700_000_000_000);
+  assert.match(setCookie, /^__Host-sf_session=/);
+  const cookiePair = setCookie.split(';')[0];
+
+  const cookieRes = await verifyAdminAuth(
+    new Request(adminUrl, { headers: { Cookie: cookiePair } }),
+    adminUrl,
+    env,
+    { nowMs: 1_700_000_060_000 },
+  );
+  assert.equal(cookieRes.type, 'session-cookie');
+
+  // Replay on different hostname -> 401
+  const otherHostUrl = new URL('https://other.example.com/api/links');
+  await assert.rejects(
+    () =>
+      verifyAdminAuth(
+        new Request(otherHostUrl, { headers: { Cookie: cookiePair } }),
+        otherHostUrl,
+        env,
+        { nowMs: 1_700_000_060_000 },
+      ),
+    (err) => err instanceof AuthError && err.status === 401,
+  );
+
+  // Expired after 8 days -> 401
+  await assert.rejects(
+    () =>
+      verifyAdminAuth(
+        new Request(adminUrl, { headers: { Cookie: cookiePair } }),
+        adminUrl,
+        env,
+        { nowMs: 1_700_000_000_000 + 8 * 86_400_000 },
+      ),
+    (err) => err instanceof AuthError && err.status === 401,
   );
 });

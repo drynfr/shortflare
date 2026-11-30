@@ -5,7 +5,7 @@
 
 # Cloudflare Production Setup & Domain Migration
 
-ShortFlare separates **public open-source code** (in GitHub) from **private domains, KV bindings, and Zero Trust secrets** (stored encrypted in your Cloudflare Dashboard).
+ShortFlare separates **public open-source code** (in GitHub) from **private domains, KV bindings, and secrets** (stored encrypted in your Cloudflare Dashboard).
 
 ---
 
@@ -13,34 +13,34 @@ ShortFlare separates **public open-source code** (in GitHub) from **private doma
 
 1. Push or fork this repository to your GitHub account.
 2. Open **Cloudflare Dashboard** → **Workers & Pages** → **Create** → **Import a repository**.
-3. Select your repository (if inside a monorepo subfolder, set **Root directory** to `/main`).
-4. Deploy the initial build. *(It will display `Setup Required` until Steps 2–4 are completed.)*
-
-> **Note on KV Provisioning:** `wrangler.toml` declares `[[kv_namespaces]] binding = "LINKS_KV"` without a hardcoded `id` so Wrangler v4.45+ / Deploy Button automatically provisions a KV namespace. You can also bind an existing namespace manually under **Worker → Settings → Bindings**.
+3. Select your repository and deploy the initial build. *(Wrangler v4.45+ automatically provisions and binds `LINKS_KV`.)*
 
 ---
 
-## Step 2: Attach Custom Domains (`go.*` and `admin.*`)
+## Step 2: Attach Custom Domains
 
 Your root domain (`example.com`) remains untouched.
 
-1. Go to **Workers & Pages** → select **`shortflare`** → **Settings** → **Domains & Routes**.
-2. Click **Add** → **Custom Domain** and add your public redirect host (e.g., `go.example.com`).
-3. Click **Add** → **Custom Domain** again and add your admin host (e.g., `admin.example.com`).
-4. Ensure `workers.dev` and Preview URLs remain **Disabled** (`workers_dev = false` and `preview_urls = false` in `wrangler.toml` enforce this automatically).
+1. Go to **Workers & Pages** → select **`shortflare`** → **Domains & Routes** (or **Domains** tab).
+2. Click **Add Domain** and add your public redirect host (e.g., `go.example.com` or `x.example.com`).
+3. Click **Add Domain** again and add your admin host (e.g., `admin.example.com` or `url.example.com`).
+4. Ensure `workers.dev` and Preview URLs remain **Disabled**.
 
 ---
 
-## Step 3: Protect `ADMIN_HOST` with Cloudflare Zero Trust Access
+## Step 3: Choose Your Authentication Mode
 
-1. Open **Cloudflare Zero Trust Dashboard** (`one.dash.cloudflare.com`) → **Networks / Access** → **Applications** → **Add an application** → **Self-hosted**.
-2. Set **Application domain** to `admin.example.com` (leave paths blank so the entire admin subdomain is protected).
-3. Add an **Allow** policy:
-   - **Policy name:** `Owner Login`
-   - **Action:** `Allow`
-   - **Include rule:** `Emails` → your personal/team email address.
-4. Save the application, then open its **Overview** tab and copy the **Application Audience (AUD) Tag** (64-character hex string).
-5. Note your Zero Trust **Team Domain** under **Settings → Custom Pages** (e.g., `your-team.cloudflareaccess.com`).
+ShortFlare supports two authentication modes out of the box. Pick **Option A** (fastest, no payment card needed) or **Option B** (SSO via Cloudflare Zero Trust):
+
+### Option A: Built-in `ADMIN_SECRET` (No Credit Card Required)
+1. Generate a high-entropy secret of **at least 32 characters** (e.g., `openssl rand -hex 32` or a password manager generator).
+2. Add it as an encrypted **Secret** named **`ADMIN_SECRET`** in Step 4 below.
+3. Visiting `https://admin.example.com` presents ShortFlare's sign-in screen and issues a host-bound HMAC-SHA256 `__Host-sf_session` (`HttpOnly; Secure; SameSite=Strict`) cookie signed with an HKDF-derived subkey (valid for 7 days). Rotating `ADMIN_SECRET` immediately revokes all active sessions.
+
+### Option B: Cloudflare Zero Trust Access (Email OTP / Google / GitHub)
+1. Open **Cloudflare Zero Trust** (`one.dash.cloudflare.com`) → **Access → Applications → Add an application → Self-hosted**.
+2. Set **Application domain** to `admin.example.com` and add an **Allow** policy for your email.
+3. Copy the **Application Audience (AUD) Tag** (64-char hex) and your **Team Domain** (`your-team.cloudflareaccess.com`) for Step 4.
 
 ---
 
@@ -48,34 +48,32 @@ Your root domain (`example.com`) remains untouched.
 
 Open **Workers & Pages** → **`shortflare`** → **Settings** → **Variables and Secrets** and add:
 
-| Type | Name | Example Value |
-| :--- | :--- | :--- |
-| **Plaintext** | `PUBLIC_HOST` | `go.example.com` |
-| **Plaintext** | `PUBLIC_HOST_ALIASES` | *(optional, e.g. `link.example.com`)* |
-| **Plaintext** | `ADMIN_HOST` | `admin.example.com` |
-| **Plaintext** | `FALLBACK_URL` | `https://example.com` |
-| **Secret** | `CF_ACCESS_TEAM_DOMAIN` | `your-team.cloudflareaccess.com` |
-| **Secret** | `CF_ACCESS_AUD` | `<paste-64-char-aud-tag>` |
+| Type | Name | Example Value | Required |
+| :--- | :--- | :--- | :--- |
+| **Text** | `PUBLIC_HOST` | `go.example.com` | Yes |
+| **Text** | `ADMIN_HOST` | `admin.example.com` | Yes |
+| **Text** | `PUBLIC_HOST_ALIASES` | `link.example.com` | Optional |
+| **Text** | `FALLBACK_URL` | `https://example.com` | Optional |
+| **Secret** | `ADMIN_SECRET` | `<32+ char random string>` | **If using Option A** |
+| **Secret** | `CF_ACCESS_TEAM_DOMAIN` | `your-team.cloudflareaccess.com` | **If using Option B** |
+| **Secret** | `CF_ACCESS_AUD` | `<paste-64-char-aud-tag>` | **If using Option B** |
 
-> Because `keep_vars = true` is set in `wrangler.toml`, future `git push` auto-deployments will **never** wipe out your Dashboard variables or secrets.
-
-Visit `https://admin.example.com` — Cloudflare Access will prompt you to sign in, and ShortFlare will load immediately.
+> Because `keep_vars = true` is set in `wrangler.toml`, future `git push` auto-deployments preserve all Dashboard variables and secrets.
 
 ---
 
 ## Migrating or Adding Shortener Domains (0 KV Writes)
 
-ShortFlare stores only `slug -> destination URL` in KV (never the hostname). You can switch primary domains or serve multiple domains simultaneously without touching KV data:
+ShortFlare stores only `slug -> destination URL` in KV (never the hostname):
 
-1. Add the new domain (must be an active zone in the same Cloudflare account) under **Worker → Settings → Domains & Routes → Add Custom Domain** (e.g., `url.example.com`).
-2. Update `PUBLIC_HOST` to `url.example.com`.
-3. Move your previous host into `PUBLIC_HOST_ALIASES` (e.g., `go.example.com`).
-4. Keep `go.example.com` attached in **Domains & Routes** as long as old shared links/QR codes are still in circulation. Both hosts now redirect all existing slugs, while the Admin UI displays and copies `url.example.com` by default (with a dropdown next to Copy to pick any alias).
-
-> **Changing `ADMIN_HOST`:** If you ever rename `ADMIN_HOST`, update your Zero Trust Access Application domain too. If you create a *new* Access Application, remember to update the `CF_ACCESS_AUD` secret to the new AUD tag.
+1. Attach the new Custom Domain under **Worker → Domains & Routes → Add Domain**.
+2. Set `PUBLIC_HOST` to the new domain and move your previous domain into `PUBLIC_HOST_ALIASES`.
+3. Both hosts redirect existing slugs immediately, while the Admin UI copies the new primary host by default (with a split-button menu to copy any alias).
 
 ---
 
-## Optional: Edge Rate Limiting (Recommended)
+## Optional: Free WAF Rate Limiting Rule
 
-On Cloudflare's Free Tier, you get **1 free WAF Rate Limiting rule** per zone. Adding a rule on `Hostname equals go.example.com` (e.g., block IPs exceeding 60 requests / 10 seconds) protects your 100,000 daily KV reads against automated slug brute-forcing.
+Cloudflare's Free Tier includes **1 free WAF Rate Limiting rule** per zone:
+- If using **Option A (`ADMIN_SECRET`)**, consider rate-limiting `URI Path equals /api/auth/login` (e.g., max 5 requests / 10 seconds per IP) for edge brute-force protection.
+- Or rate-limit `Hostname equals go.example.com` to guard your 100,000 daily KV reads against bots.

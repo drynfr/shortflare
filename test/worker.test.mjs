@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import worker from '../src/index.js';
+import { APP_VERSION } from '../src/version.js';
 
 function createMockEnv(overrides = {}) {
   const store = new Map();
@@ -144,4 +146,69 @@ test('End-to-end CRUD on localhost dev + zero-get list + zero-write public/alias
   const safe404Html = await safe404.text();
   assert.doesNotMatch(safe404Html, /admin\.example\.com/);
   assert.doesNotMatch(safe404Html, /Visit main site/);
+});
+
+test('Production ADMIN_SECRET login/cookie/logout flow & package.json version sync', async () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(pkg.version, APP_VERSION);
+
+  const secret = 'prod_secret_token_at_least_32_characters_long!';
+  const env = createMockEnv({
+    DEV_MODE: undefined,
+    ADMIN_SECRET: secret,
+  });
+
+  // 1. Unauthenticated UI shell loads login screen with strict anti-cache + Vary headers, while /api/links is blocked (401)
+  const shellRes = await worker.fetch(new Request('https://admin.example.com/'), env);
+  assert.equal(shellRes.status, 200);
+  assert.match(shellRes.headers.get('Cache-Control') || '', /private/);
+  assert.match(shellRes.headers.get('Vary') || '', /Cookie/);
+
+  const unauthApi = await worker.fetch(new Request('https://admin.example.com/api/links'), env);
+  assert.equal(unauthApi.status, 401);
+  assert.match(unauthApi.headers.get('Vary') || '', /Authorization/);
+
+  const statusBefore = await (
+    await worker.fetch(new Request('https://admin.example.com/api/auth/status'), env)
+  ).json();
+  assert.equal(statusBefore.authenticated, false);
+  assert.equal(statusBefore.authMode, 'admin-secret');
+  assert.equal(statusBefore.version, APP_VERSION);
+
+  // 2. Sign in via POST /api/auth/login -> receives __Host-sf_session cookie
+  const loginRes = await worker.fetch(
+    new Request('https://admin.example.com/api/auth/login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://admin.example.com',
+      },
+      body: JSON.stringify({ secret }),
+    }),
+    env,
+  );
+  assert.equal(loginRes.status, 200);
+  const setCookie = loginRes.headers.get('Set-Cookie') || '';
+  assert.match(setCookie, /__Host-sf_session=/);
+  const cookieHeader = setCookie.split(';')[0];
+
+  // 3. Cookie grants access to /api/links
+  const authedList = await worker.fetch(
+    new Request('https://admin.example.com/api/links', {
+      headers: { Cookie: cookieHeader },
+    }),
+    env,
+  );
+  assert.equal(authedList.status, 200);
+
+  // 4. Logout clears cookie
+  const logoutRes = await worker.fetch(
+    new Request('https://admin.example.com/api/auth/logout', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader, Origin: 'https://admin.example.com' },
+    }),
+    env,
+  );
+  assert.equal(logoutRes.status, 200);
+  assert.match(logoutRes.headers.get('Set-Cookie') || '', /Max-Age=0/);
 });

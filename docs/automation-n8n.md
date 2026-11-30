@@ -5,23 +5,22 @@
 
 # REST API & n8n / CLI Automation
 
-ShortFlare exposes a clean JSON REST API on `https://<ADMIN_HOST>/api/*` for CLI scripts, `curl`, and workflow tools like **n8n**.
+ShortFlare exposes a JSON REST API on `https://<ADMIN_HOST>/api/*` for CLI scripts, `curl`, and workflow tools like **n8n**.
 
 ---
 
-## 1. Create a Cloudflare Access Service Token
+## 1. Authentication for Automation
 
-To let automated tools call `ADMIN_HOST` without interactive browser login while keeping full Zero Trust edge protection:
+### If Using Option A (`ADMIN_SECRET`)
+Send your secret in the standard `Authorization` header:
+```http
+Authorization: Bearer <YOUR_ADMIN_SECRET>
+```
 
-1. Open **Cloudflare Zero Trust** → **Access** → **Service Auth** → **Service Tokens** → **Create Service Token**.
-2. Name it (e.g., `n8n-shortflare`) and copy both values immediately:
-   - `CF-Access-Client-Id`
-   - `CF-Access-Client-Secret`
-3. Go to **Access** → **Applications** → edit your `admin.example.com` application → **Policies** → **Add a policy**:
-   - **Policy name:** `Automation Service Token`
-   - **Action:** **`Service Auth`** *(Important: MUST be `Service Auth`, NOT `Allow`!)*
-   - **Include rule:** `Service Token` → select `n8n-shortflare`.
-4. Save the policy. When your script sends `CF-Access-Client-Id` and `CF-Access-Client-Secret`, Cloudflare Access validates them at the edge and injects a signed `Cf-Access-Jwt-Assertion` header verified by ShortFlare's Worker.
+### If Using Option B (Cloudflare Zero Trust Access)
+1. Create a Service Token under **Zero Trust → Access → Service Auth → Service Tokens** and copy `CF-Access-Client-Id` + `CF-Access-Client-Secret`.
+2. Add a policy to your `ADMIN_HOST` Access Application with **Action = `Service Auth`** *(not `Allow`)* and include that Service Token.
+3. Send `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers on every request.
 
 ---
 
@@ -31,8 +30,8 @@ Base URL: `https://<ADMIN_HOST>`
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/health` | Lightweight health check (`0` KV operations). |
-| `GET` | `/api/config` | Returns active `publicHost`, `publicHostAliases`, `adminHost`, and authenticated identity. |
+| `GET` | `/api/health` | Health & version check (`0` KV operations). |
+| `GET` | `/api/config` | Returns active `publicHost`, `publicHostAliases`, `adminHost`, `authMode`, and `version`. |
 | `GET` | `/api/links` | Lists all links via paginated `KV.list()` metadata (`0` `KV.get()` calls). |
 | `GET` | `/api/links/:slug` | Fetches the full untruncated KV value for a single slug. |
 | `POST` | `/api/links` | Creates a short link (`409 SLUG_EXISTS` if duplicate; append `?upsert=1` to overwrite). |
@@ -50,17 +49,15 @@ Base URL: `https://<ADMIN_HOST>`
 ```
 - Omit `"slug"` to auto-generate a 6-character random slug.
 - Omit `"expiresAt"` (or pass `null`) for a permanent link. Minimum TTL is **60 seconds** in the future.
-- Maximum request body size is **16 KB**.
 
 ---
 
-## 3. `curl` Examples
+## 3. `curl` Examples (`ADMIN_SECRET` Bearer Auth)
 
 ### Create a Short Link
 ```bash
 curl -sS -X POST "https://admin.example.com/api/links" \
-  -H "CF-Access-Client-Id: <YOUR_CLIENT_ID>" \
-  -H "CF-Access-Client-Secret: <YOUR_CLIENT_SECRET>" \
+  -H "Authorization: Bearer <YOUR_ADMIN_SECRET>" \
   -H "Content-Type: application/json" \
   -d '{"url":"https://github.com","slug":"gh","note":"GitHub homepage"}'
 ```
@@ -68,15 +65,7 @@ curl -sS -X POST "https://admin.example.com/api/links" \
 ### List All Links
 ```bash
 curl -sS "https://admin.example.com/api/links" \
-  -H "CF-Access-Client-Id: <YOUR_CLIENT_ID>" \
-  -H "CF-Access-Client-Secret: <YOUR_CLIENT_SECRET>"
-```
-
-### Delete a Link
-```bash
-curl -sS -X DELETE "https://admin.example.com/api/links/gh" \
-  -H "CF-Access-Client-Id: <YOUR_CLIENT_ID>" \
-  -H "CF-Access-Client-Secret: <YOUR_CLIENT_SECRET>"
+  -H "Authorization: Bearer <YOUR_ADMIN_SECRET>"
 ```
 
 ---
@@ -85,8 +74,8 @@ curl -sS -X DELETE "https://admin.example.com/api/links/gh" \
 
 1. Add an **HTTP Request** node in n8n:
    - **Method:** `POST`
-   - **URL:** `https://admin.example.com/api/links`
-   - **Authentication:** `Generic Credential Type` → `Header Auth` (or add two Header Parameters: `CF-Access-Client-Id` and `CF-Access-Client-Secret`).
+   - **URL:** `https://<ADMIN_HOST>/api/links`
+   - **Authentication (`ADMIN_SECRET` mode):** `Generic Credential Type` → `Bearer Auth` → paste your `ADMIN_SECRET` *(or use `Header Auth` with `CF-Access-Client-Id` & `CF-Access-Client-Secret` if using Zero Trust)*.
    - **Send Body:** `On` (`JSON`)
    - **JSON Body:**
      ```json
@@ -96,4 +85,4 @@ curl -sS -X DELETE "https://admin.example.com/api/links/gh" \
        "note": "Created by n8n"
      }
      ```
-2. Read `{{ $json.shortUrl }}` from the node output to post or send the shortened link downstream.
+2. Read `{{ $json.shortUrl }}` from the node output.

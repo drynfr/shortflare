@@ -7,16 +7,16 @@
 </p>
 
 <p align="center">
-  <strong>Privacy-first, zero-write URL shortener on Cloudflare Workers, Workers KV, and Zero Trust Access.</strong>
+  <strong>Privacy-first, zero-write URL shortener on Cloudflare Workers and Workers KV.</strong>
 </p>
 
 <p align="center">
-  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/YOUR_USERNAME/shortflare">
+  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/drynfr/shortflare">
     <img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare">
   </a>
 </p>
 
-ShortFlare runs on Cloudflare's Free Tier with a fast, zero-dependency Admin SPA and a REST API for `curl`, CLI scripts, and n8n. It avoids static password logins and skips click tracking so public redirects never consume daily KV writes.
+ShortFlare runs on Cloudflare's Free Tier with a fast, zero-dependency Admin SPA and a REST API for `curl`, CLI scripts, and n8n. Protect your admin dashboard either with a built-in **`ADMIN_SECRET`** (HMAC-SHA256 `HttpOnly` session cookie + Bearer API auth, **no credit card required**) or **Cloudflare Zero Trust Access** (`RS256` JWT verification).
 
 ---
 
@@ -24,7 +24,7 @@ ShortFlare runs on Cloudflare's Free Tier with a fast, zero-dependency Admin SPA
 
 | Feature | ShortFlare | Sink | Basic KV Templates |
 | :--- | :--- | :--- | :--- |
-| **Authentication** | **Cloudflare Zero Trust Access + Worker `RS256` JWT** (+ Service Tokens for CLI/n8n) | Static site token | Password in `vars` or KV |
+| **Authentication** | **Hybrid:** Built-in HMAC `ADMIN_SECRET` (no card needed) **or** Cloudflare Zero Trust Access + `RS256` JWT | Static site token | Plain password in `vars` or KV |
 | **Redirect Writes** | **0 KV writes** (preserves the 1,000/day Free Tier write cap) | Requires Analytics Engine | Usually 0 or burns KV writes |
 | **Listing Architecture** | **0 `KV.get()` calls** via `<= 950B` KV metadata (avoids the 50-subrequest limit) | Paginated KV + Analytics | Often `list()` + `N × get()` |
 | **Domain Migration** | **0-write host switch** (`PUBLIC_HOST` + `PUBLIC_HOST_ALIASES`) | Single domain | Hardcoded domain |
@@ -38,8 +38,8 @@ ShortFlare runs on Cloudflare's Free Tier with a fast, zero-dependency Admin SPA
 - **Cloudflare Account (Free):** Any domain active in the same Cloudflare account can serve as your primary shortener host or alias host.
 - **1 Domain Zone on Cloudflare:** Your root site (`example.com`) stays untouched. You only attach two subdomains:
   - `go.example.com` for public short link redirects (`GET /:slug` -> `302`).
-  - `admin.example.com` for the private Admin Dashboard and REST API behind Cloudflare Access.
-- **Cloudflare Zero Trust (Free up to 50 users):** Protects `admin.example.com` with Email OTP, Google, or GitHub login.
+  - `admin.example.com` for the private Admin Dashboard and REST API.
+- **Auth Choice:** Use a `32+` character **`ADMIN_SECRET`** (no billing card required) **or** Cloudflare Zero Trust Access (Free up to 50 users).
 - **GitHub Account:** Used for repository hosting or Cloudflare Workers Builds auto-deploy.
 
 ---
