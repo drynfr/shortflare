@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShortFlare</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Application Bar -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-mark">
+          <img src="/favicon.svg" width="34" height="34" alt="ShortFlare logo">
+        </div>
+        <div>
+          <div class="brand-title-row">
+            <h1 class="brand-name">Short<span class="brand-flare">Flare</span></h1>
+            <span id="dev-badge" class="pill-badge pill-dev" hidden>LOCAL DEV</span>
+          </div>
+          <p id="active-host-label" class="brand-host">Connecting…</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-refresh" type="button" class="btn btn-ghost" title="Sync links from Cloudflare KV">
+          <svg id="icon-refresh" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+            <path d="M16 16h5v5"/>
+          </svg>
+          <span>Refresh</span>
+        </button>
+
+        <button id="btn-export" type="button" class="btn btn-ghost" title="Export links as JSON">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>Export</span>
+        </button>
+
+        <button id="btn-import-open" type="button" class="btn btn-ghost" title="Import links from JSON">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <span>Import</span>
+        </button>
+
+        <button id="btn-settings-open" type="button" class="btn btn-ghost btn-icon-only" title="Host settings &amp; shortcuts" aria-label="Settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+
+        <button id="btn-theme" type="button" class="btn btn-ghost btn-icon-only" title="Switch theme" aria-label="Switch theme">
+          <svg id="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="5"/>
+            <line x1="12" y1="1" x2="12" y2="3"/>
+            <line x1="12" y1="21" x2="12" y2="23"/>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+            <line x1="1" y1="12" x2="3" y2="12"/>
+            <line x1="21" y1="12" x2="23" y2="12"/>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+          </svg>
+          <svg id="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Cloudflare Access Session Expiry Banner -->
+    <section id="session-banner" class="alert-banner" role="alert" hidden>
+      <div class="alert-banner-text">
+        <strong>Session expired.</strong> Reload this page to sign in with Cloudflare Access again.
+      </div>
+      <button id="btn-session-reload" type="button" class="btn btn-primary btn-sm">Reload page</button>
+    </section>
+
+    <!-- Inline Quick-Create Bar -->
+    <section class="create-card" aria-label="Create short link">
+      <form id="create-form" novalidate>
+        <div class="create-main-row">
+          <div class="field-url">
+            <label for="input-url" class="sr-only">Destination URL</label>
+            <div class="input-with-hint">
+              <input
+                id="input-url"
+                name="url"
+                type="url"
+                required
+                maxlength="2048"
+                autocomplete="off"
+                placeholder="https://example.com/your-long-url"
+              >
+              <kbd class="kbd-hint" title="Press N to focus" aria-hidden="true">N</kbd>
+            </div>
+          </div>
+
+          <div class="field-slug">
+            <label for="input-slug" class="sr-only">Custom slug (optional)</label>
+            <div class="slug-input-group">
+              <span class="slug-prefix" aria-hidden="true">/</span>
+              <input
+                id="input-slug"
+                name="slug"
+                type="text"
+                maxlength="64"
+                autocomplete="off"
+                placeholder="custom-slug"
+              >
+              <button id="btn-random-slug" type="button" class="btn-inline-icon" title="Generate random 6-char slug" aria-label="Generate random slug">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="3"/>
+                  <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/>
+                  <circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/>
+                  <circle cx="12" cy="12" r="1.2" fill="currentColor"/>
+                  <circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/>
+                  <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="create-cta-group">
+            <button id="btn-toggle-options" type="button" class="btn btn-secondary" aria-expanded="false" aria-controls="create-extra-row">
+              Options
+            </button>
+            <button id="btn-create-submit" type="submit" class="btn btn-primary">
+              <span id="create-spinner" class="spinner" hidden aria-hidden="true"></span>
+              <svg id="create-plus-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              <span id="create-submit-label">Shorten</span>
+            </button>
+          </div>
+        </div>
+
+        <p id="create-feedback" class="field-feedback" hidden></p>
+
+        <!-- Collapsible Note & Expiry Options -->
+        <div id="create-extra-row" class="create-extra-row" hidden>
+          <div class="extra-field">
+            <div class="label-with-info">
+              <label for="input-note" class="field-label">Note</label>
+              <div class="info-wrap">
+                <button type="button" class="info-trigger" data-info-target="info-note" aria-expanded="false" aria-controls="info-note" aria-label="About notes">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+                  </svg>
+                </button>
+                <div id="info-note" class="info-popover" role="tooltip" hidden>
+                  Optional label up to 200 characters. Searchable from the table and never shown to public visitors.
+                </div>
+              </div>
+              <span id="note-char-count" class="char-counter" hidden>0/200</span>
+            </div>
+            <input id="input-note" name="note" type="text" maxlength="200" autocomplete="off" placeholder="e.g. Client Q4 deliverables">
+          </div>
+
+          <div class="extra-field">
+            <div class="label-with-info">
+              <label for="input-expiry-preset" class="field-label">Auto-expire</label>
+              <div class="info-wrap">
+                <button type="button" class="info-trigger" data-info-target="info-expiry" aria-expanded="false" aria-controls="info-expiry" aria-label="About auto-expire">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+                  </svg>
+                </button>
+                <div id="info-expiry" class="info-popover" role="tooltip" hidden>
+                  Uses Cloudflare KV native TTL (minimum 60 seconds). Expired links remove themselves automatically without using daily write quota.
+                </div>
+              </div>
+            </div>
+            <div class="expiry-row">
+              <select id="input-expiry-preset" name="expiryPreset">
+                <option value="never">Never</option>
+                <option value="1h">In 1 hour</option>
+                <option value="24h">In 24 hours</option>
+                <option value="7d">In 7 days</option>
+                <option value="30d">In 30 days</option>
+                <option value="custom">Custom date &amp; time…</option>
+              </select>
+              <input id="input-expiry-custom" type="datetime-local" hidden>
+            </div>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- Main Data Table Card -->
+    <main class="table-card">
+      <!-- 64px Control Toolbar -->
+      <div class="table-toolbar">
+        <div class="toolbar-left">
+          <div class="entries-control">
+            <label for="select-page-size">Show</label>
+            <div class="select-wrap">
+              <select id="select-page-size">
+                <option value="10" selected>10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="0">All</option>
+              </select>
+            </div>
+            <span>entries</span>
+          </div>
+
+          <div class="search-control">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <label for="input-search" class="sr-only">Search links</label>
+            <input id="input-search" type="search" autocomplete="off" placeholder="Search…">
+            <kbd class="kbd-hint" title="Press / to search" aria-hidden="true">/</kbd>
+          </div>
+
+          <div class="filter-chips" role="group" aria-label="Filter by status">
+            <button type="button" class="filter-chip is-active" data-filter="all">All</button>
+            <button type="button" class="filter-chip" data-filter="active">Active</button>
+            <button type="button" class="filter-chip" data-filter="expiring">Expiring</button>
+            <button type="button" class="filter-chip" data-filter="expired">Expired</button>
+          </div>
+        </div>
+
+        <div class="toolbar-right">
+          <span id="links-count-badge" class="count-label">0 links</span>
+        </div>
+      </div>
+
+      <!-- Responsive Table Container -->
+      <div class="table-scroll">
+        <table class="links-table" aria-label="Shortened links">
+          <thead>
+            <tr>
+              <th scope="col" class="col-slug">
+                <button type="button" class="th-sort" data-sort="slug">
+                  <span>Short Link</span>
+                  <svg class="sort-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>
+                  </svg>
+                </button>
+              </th>
+              <th scope="col" class="col-dest">
+                <button type="button" class="th-sort" data-sort="url">
+                  <span>Destination</span>
+                  <svg class="sort-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>
+                  </svg>
+                </button>
+              </th>
+              <th scope="col" class="col-note">
+                <button type="button" class="th-sort" data-sort="note">
+                  <span>Note</span>
+                  <svg class="sort-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>
+                  </svg>
+                </button>
+              </th>
+              <th scope="col" class="col-date">
+                <button type="button" class="th-sort is-sorted" data-sort="createdAt" data-dir="desc">
+                  <span>Created</span>
+                  <svg class="sort-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>
+                  </svg>
+                </button>
+              </th>
+              <th scope="col" class="col-status">
+                <button type="button" class="th-sort" data-sort="status">
+                  <span>Status</span>
+                  <svg class="sort-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>
+                  </svg>
+                </button>
+              </th>
+              <th scope="col" class="col-action">Action</th>
+            </tr>
+          </thead>
+          <tbody id="links-tbody">
+            <tr class="skeleton-row" aria-hidden="true">
+              <td><span class="sk sk-slug"></span></td>
+              <td><div class="sk-dest-wrap"><span class="sk sk-avatar"></span><span class="sk sk-url"></span></div></td>
+              <td><span class="sk sk-note"></span></td>
+              <td><span class="sk sk-date"></span></td>
+              <td><span class="sk sk-pill"></span></td>
+              <td><span class="sk sk-act"></span></td>
+            </tr>
+            <tr class="skeleton-row" aria-hidden="true">
+              <td><span class="sk sk-slug"></span></td>
+              <td><div class="sk-dest-wrap"><span class="sk sk-avatar"></span><span class="sk sk-url"></span></div></td>
+              <td><span class="sk sk-note"></span></td>
+              <td><span class="sk sk-date"></span></td>
+              <td><span class="sk sk-pill"></span></td>
+              <td><span class="sk sk-act"></span></td>
+            </tr>
+            <tr class="skeleton-row" aria-hidden="true">
+              <td><span class="sk sk-slug"></span></td>
+              <td><div class="sk-dest-wrap"><span class="sk sk-avatar"></span><span class="sk sk-url"></span></div></td>
+              <td><span class="sk sk-note"></span></td>
+              <td><span class="sk sk-date"></span></td>
+              <td><span class="sk sk-pill"></span></td>
+              <td><span class="sk sk-act"></span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 63px Pagination Footer -->
+      <footer class="table-footer">
+        <div id="pagination-summary" class="pagination-summary">Loading…</div>
+        <nav id="pagination-controls" class="pagination-nav" aria-label="Table pagination"></nav>
+      </footer>
+    </main>
+
+    <p class="security-footnote">
+      Short slugs are public and guessable. Keep private documents authenticated at the destination.
+    </p>
+  </div>
+
+  <!-- Edit Link Modal -->
+  <div id="modal-edit" class="modal-backdrop" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-edit-title">
+      <div class="modal-header">
+        <h2 id="modal-edit-title">Edit short link</h2>
+        <button type="button" class="btn-close-modal" data-close-modal="modal-edit" aria-label="Close">✕</button>
+      </div>
+      <form id="edit-form" novalidate>
+        <div class="modal-body">
+          <div class="modal-field">
+            <span class="field-label">Slug</span>
+            <div id="edit-slug-display" class="readonly-slug">/slug</div>
+          </div>
+
+          <div class="modal-field">
+            <label for="edit-url" class="field-label">Destination URL</label>
+            <input id="edit-url" type="url" required maxlength="2048" autocomplete="off">
+          </div>
+
+          <div class="modal-field">
+            <div class="label-with-info">
+              <label for="edit-note" class="field-label">Note</label>
+              <span id="edit-note-count" class="char-counter">0/200</span>
+            </div>
+            <input id="edit-note" type="text" maxlength="200" autocomplete="off">
+          </div>
+
+          <div class="modal-field">
+            <label for="edit-expiry-preset" class="field-label">Auto-expire</label>
+            <p id="edit-current-expiry" class="current-expiry-hint"></p>
+            <select id="edit-expiry-preset">
+              <option value="keep">Keep current setting</option>
+              <option value="never">Never (Remove expiration)</option>
+              <option value="1h">1 hour from now</option>
+              <option value="24h">24 hours from now</option>
+              <option value="7d">7 days from now</option>
+              <option value="30d">30 days from now</option>
+              <option value="custom">Custom date &amp; time…</option>
+            </select>
+            <input id="edit-expiry-custom" type="datetime-local" class="mt-8" hidden>
+          </div>
+
+          <p id="edit-feedback" class="field-feedback" hidden></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="modal-edit">Cancel</button>
+          <button id="btn-edit-save" type="submit" class="btn btn-primary">
+            <span id="edit-spinner" class="spinner" hidden aria-hidden="true"></span>
+            <span>Save changes</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div id="modal-delete" class="modal-backdrop" hidden>
+    <div class="modal-panel modal-sm" role="dialog" aria-modal="true" aria-labelledby="modal-delete-title">
+      <div class="modal-header">
+        <h2 id="modal-delete-title">Delete short link?</h2>
+        <button type="button" class="btn-close-modal" data-close-modal="modal-delete" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-copy">
+          Delete <strong id="delete-slug-label" class="mono-inline"></strong>? Visitors will see a 404 page once edge cache clears (up to 60s).
+        </p>
+        <p id="delete-url-preview" class="muted-url-preview"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-delete">Cancel</button>
+        <button id="btn-delete-confirm" type="button" class="btn btn-danger">
+          <span id="delete-spinner" class="spinner" hidden aria-hidden="true"></span>
+          <span>Delete link</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import JSON Modal -->
+  <div id="modal-import" class="modal-backdrop" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-import-title">
+      <div class="modal-header">
+        <h2 id="modal-import-title">Import JSON backup</h2>
+        <button type="button" class="btn-close-modal" data-close-modal="modal-import" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-field">
+          <label for="input-import-file" class="field-label">Backup file (<code>.json</code>)</label>
+          <input id="input-import-file" type="file" accept="application/json,.json">
+        </div>
+
+        <div id="import-warning-box" class="quota-warning" hidden>
+          <strong id="import-warning-title">Ready to import</strong>
+          <p id="import-warning-desc"></p>
+        </div>
+
+        <div id="import-progress-wrap" class="progress-wrap" hidden>
+          <progress id="import-progress" max="100" value="0"></progress>
+          <span id="import-progress-text" class="muted">0 / 0</span>
+        </div>
+
+        <p id="import-feedback" class="field-feedback" hidden></p>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-import-cancel" type="button" class="btn btn-secondary">Close</button>
+        <button id="btn-import-start" type="button" class="btn btn-primary" disabled>Start import</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Read-Only Settings & Shortcuts Modal -->
+  <div id="modal-settings" class="modal-backdrop" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title">
+      <div class="modal-header">
+        <h2 id="modal-settings-title">Settings &amp; shortcuts</h2>
+        <button type="button" class="btn-close-modal" data-close-modal="modal-settings" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <dl class="settings-list">
+          <div class="settings-item">
+            <dt>Signed in as</dt>
+            <dd id="set-user" class="mono-inline">Not set</dd>
+          </div>
+
+          <div class="settings-item">
+            <dt class="dt-with-info">
+              <span>Primary host</span>
+              <div class="info-wrap">
+                <button type="button" class="info-trigger" data-info-target="info-pub-host" aria-expanded="false" aria-controls="info-pub-host" aria-label="About primary host">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+                  </svg>
+                </button>
+                <div id="info-pub-host" class="info-popover" role="tooltip" hidden>
+                  Variable <code>PUBLIC_HOST</code>. Default domain used when copying links. Changing it switches all links immediately with 0 KV writes.
+                </div>
+              </div>
+            </dt>
+            <dd id="set-public-host" class="mono-inline">Not set</dd>
+          </div>
+
+          <div class="settings-item">
+            <dt class="dt-with-info">
+              <span>Alias hosts</span>
+              <div class="info-wrap">
+                <button type="button" class="info-trigger" data-info-target="info-alias-host" aria-expanded="false" aria-controls="info-alias-host" aria-label="About alias hosts">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+                  </svg>
+                </button>
+                <div id="info-alias-host" class="info-popover" role="tooltip" hidden>
+                  Variable <code>PUBLIC_HOST_ALIASES</code> (comma-separated). Extra or older domains that keep redirecting the same slugs so previously shared links stay alive.
+                </div>
+              </div>
+            </dt>
+            <dd id="set-aliases" class="mono-inline">None</dd>
+          </div>
+
+          <div class="settings-item">
+            <dt class="dt-with-info">
+              <span>Admin host</span>
+              <div class="info-wrap">
+                <button type="button" class="info-trigger" data-info-target="info-admin-host" aria-expanded="false" aria-controls="info-admin-host" aria-label="About admin host">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+                  </svg>
+                </button>
+                <div id="info-admin-host" class="info-popover" role="tooltip" hidden>
+                  Variable <code>ADMIN_HOST</code>. Private hostname serving this dashboard and REST API behind Cloudflare Access.
+                </div>
+              </div>
+            </dt>
+            <dd id="set-admin-host" class="mono-inline">Not set</dd>
+          </div>
+
+          <div class="settings-item">
+            <dt class="dt-with-info">
+              <span>Fallback URL</span>
+              <div class="info-wrap">
+                <button type="button" class="info-trigger" data-info-target="info-fallback-url" aria-expanded="false" aria-controls="info-fallback-url" aria-label="About fallback URL">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+                  </svg>
+                </button>
+                <div id="info-fallback-url" class="info-popover" role="tooltip" hidden>
+                  Variable <code>FALLBACK_URL</code>. Optional public site for root <code>/</code> redirects and the 404 button. Leave empty to show only the 404 card.
+                </div>
+              </div>
+            </dt>
+            <dd id="set-fallback" class="mono-inline">None</dd>
+          </div>
+        </dl>
+
+        <div class="shortcuts-grid">
+          <div><kbd>/</kbd> Search links</div>
+          <div><kbd>N</kbd> New link</div>
+          <div><kbd>Esc</kbd> Close / clear</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="modal-settings">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

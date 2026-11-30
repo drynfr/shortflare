@@ -1,0 +1,17 @@
+services:
+  shortflare:
+    build: .
+    container_name: shortflare-dev
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      - DEV_MODE=true
+    volumes:
+      - ./src:/app/src
+      - ./public:/app/public
+      - ./test:/app/test
+      - shortflare_kv_state:/app/.wrangler/state
+    restart: unless-stopped
+
+volumes:
+  shortflare_kv_state:

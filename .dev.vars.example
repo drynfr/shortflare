@@ -1,0 +1,8 @@
+# Local development variables ONLY (copy to .dev.vars, gitignored)
+# Never set DEV_MODE=true in Cloudflare Dashboard production variables.
+DEV_MODE=true
+PUBLIC_HOST=go.localhost
+PUBLIC_HOST_ALIASES=link.localhost
+ADMIN_HOST=localhost
+# Optional: public portfolio/homepage URL for root / and 404 button (never set to ADMIN_HOST)
+FALLBACK_URL=
