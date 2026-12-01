@@ -24,7 +24,7 @@ Your root domain (`example.com`) remains untouched.
 1. Go to **Workers & Pages** → select **`shortflare`** → **Domains & Routes** (or **Domains** tab).
 2. Click **Add Domain** and add your public redirect host (e.g., `go.example.com` or `x.example.com`).
 3. Click **Add Domain** again and add your admin host (e.g., `admin.example.com` or `url.example.com`).
-4. Ensure `workers.dev` and Preview URLs remain **Disabled**.
+4. Ensure `workers.dev` and Preview URLs remain **Disabled**, and keep **SSL/TLS → Edge Certificates → Always Use HTTPS** enabled on your zone.
 
 ---
 

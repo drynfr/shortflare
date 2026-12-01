@@ -29,6 +29,7 @@ const ADMIN_ASSET_HEADERS = {
   'Content-Security-Policy': ADMIN_CSP,
   'Cache-Control': 'no-store, no-cache, must-revalidate, private',
   Vary: 'Cookie, Authorization, Cf-Access-Jwt-Assertion',
+  'Strict-Transport-Security': 'max-age=31536000',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
@@ -215,6 +216,14 @@ export default {
     const isPublicHost = hostConfig.publicHosts.includes(reqHost);
 
     if (!isPublicHost && (url.pathname === '/styles.css' || url.pathname === '/favicon.svg') && env?.ASSETS) {
+      if (hostConfig.adminHost && reqHost === hostConfig.adminHost && url.protocol !== 'https:' && !isLocalDevRequest(url, env)) {
+        const httpsAssetUrl = new URL(url.toString());
+        httpsAssetUrl.protocol = 'https:';
+        return new Response(null, {
+          status: 301,
+          headers: { ...ADMIN_ASSET_HEADERS, Location: httpsAssetUrl.toString() },
+        });
+      }
       return serveAdminAsset(request, env);
     }
 
@@ -252,6 +261,35 @@ export default {
 
     // 3. Admin host (Supports Cloudflare Zero Trust Access OR Built-in ADMIN_SECRET)
     if (hostConfig.adminHost && reqHost === hostConfig.adminHost) {
+      const isApiRoute = url.pathname === '/api' || url.pathname.startsWith('/api/');
+
+      // Enforce HTTPS on production ADMIN_HOST so secrets/cookies never travel over plaintext HTTP
+      if (url.protocol !== 'https:') {
+        if (isApiRoute) {
+          return jsonResponse({ error: 'HTTPS is required on ADMIN_HOST.', code: 'HTTPS_REQUIRED' }, 403);
+        }
+        const method = request.method.toUpperCase();
+        if (method === 'GET' || method === 'HEAD') {
+          const httpsUrl = new URL(url.toString());
+          httpsUrl.protocol = 'https:';
+          return new Response(null, {
+            status: 301,
+            headers: {
+              ...ADMIN_ASSET_HEADERS,
+              Location: httpsUrl.toString(),
+            },
+          });
+        }
+        return new Response('HTTPS is required.', {
+          status: 403,
+          headers: {
+            ...ADMIN_ASSET_HEADERS,
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+
       const modeInfo = resolveAuthMode(url, env);
       if (modeInfo.mode === 'misconfigured') {
         return renderSetupRequiredResponse(request, modeInfo.reason, 'MISCONFIGURED', 503);
@@ -263,7 +301,6 @@ export default {
 
       // In admin-secret mode, serve static SPA shell files so the browser can render the login screen.
       // All /api/* data endpoints remain strictly gated by verifyAdminAuth below.
-      const isApiRoute = url.pathname === '/api' || url.pathname.startsWith('/api/');
       if (modeInfo.mode === 'admin-secret' && !isApiRoute) {
         return serveAdminAsset(request, env);
       }

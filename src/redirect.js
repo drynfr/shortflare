@@ -1,10 +1,24 @@
 import { getHostConfig, isSafeRedirectUrl, normalizeHostname, normalizeRedirectPath } from './validate.js';
 
+const PUBLIC_404_CSP = [
+  "default-src 'none'",
+  "style-src 'unsafe-inline'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
 const PUBLIC_SECURITY_HEADERS = {
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
+};
+
+const PUBLIC_HTML_HEADERS = {
+  ...PUBLIC_SECURITY_HEADERS,
+  'Content-Security-Policy': PUBLIC_404_CSP,
+  'Content-Type': 'text/html; charset=utf-8',
 };
 
 function escapeHtml(str) {
@@ -104,20 +118,14 @@ export async function handleRedirect(request, pathname, env) {
     }
     return new Response(isHead ? null : renderNotFoundHtml('', ''), {
       status: 404,
-      headers: {
-        ...PUBLIC_SECURITY_HEADERS,
-        'Content-Type': 'text/html; charset=utf-8',
-      },
+      headers: PUBLIC_HTML_HEADERS,
     });
   }
 
   if (!slug) {
     return new Response(isHead ? null : renderNotFoundHtml('', safeFallback), {
       status: 404,
-      headers: {
-        ...PUBLIC_SECURITY_HEADERS,
-        'Content-Type': 'text/html; charset=utf-8',
-      },
+      headers: PUBLIC_HTML_HEADERS,
     });
   }
 
@@ -126,10 +134,7 @@ export async function handleRedirect(request, pathname, env) {
   if (!record || !isSafeRedirectUrl(record.url)) {
     return new Response(isHead ? null : renderNotFoundHtml(slug, safeFallback), {
       status: 404,
-      headers: {
-        ...PUBLIC_SECURITY_HEADERS,
-        'Content-Type': 'text/html; charset=utf-8',
-      },
+      headers: PUBLIC_HTML_HEADERS,
     });
   }
 

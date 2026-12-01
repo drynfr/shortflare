@@ -136,6 +136,7 @@ test('End-to-end CRUD on localhost dev + zero-get list + zero-write public/alias
 
   const missingRedirect = await worker.fetch(new Request('https://go.example.com/drive-1'), env);
   assert.equal(missingRedirect.status, 404);
+  assert.match(missingRedirect.headers.get('Content-Security-Policy') || '', /default-src 'none'/);
   const missingHtml = await missingRedirect.text();
   assert.match(missingHtml, /Visit main site/);
 
@@ -158,11 +159,27 @@ test('Production ADMIN_SECRET login/cookie/logout flow & package.json version sy
     ADMIN_SECRET: secret,
   });
 
-  // 1. Unauthenticated UI shell loads login screen with strict anti-cache + Vary headers, while /api/links is blocked (401)
+  // 0. Plain HTTP on production ADMIN_HOST redirects browser GETs (301) and rejects /api/* (403)
+  const httpNavRes = await worker.fetch(new Request('http://admin.example.com/'), env);
+  assert.equal(httpNavRes.status, 301);
+  assert.equal(httpNavRes.headers.get('Location'), 'https://admin.example.com/');
+
+  const httpApiRes = await worker.fetch(
+    new Request('http://admin.example.com/api/links', {
+      headers: { Authorization: `Bearer ${secret}` },
+    }),
+    env,
+  );
+  assert.equal(httpApiRes.status, 403);
+  const httpApiBody = await httpApiRes.json();
+  assert.equal(httpApiBody.code, 'HTTPS_REQUIRED');
+
+  // 1. Unauthenticated UI shell loads login screen with strict anti-cache + Vary + HSTS headers, while /api/links is blocked (401)
   const shellRes = await worker.fetch(new Request('https://admin.example.com/'), env);
   assert.equal(shellRes.status, 200);
   assert.match(shellRes.headers.get('Cache-Control') || '', /private/);
   assert.match(shellRes.headers.get('Vary') || '', /Cookie/);
+  assert.match(shellRes.headers.get('Strict-Transport-Security') || '', /max-age=31536000/);
 
   const unauthApi = await worker.fetch(new Request('https://admin.example.com/api/links'), env);
   assert.equal(unauthApi.status, 401);

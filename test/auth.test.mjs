@@ -155,6 +155,20 @@ test('verifyCsrfOrigin blocks cross-origin mutations while allowing same-origin 
       { type: 'session-cookie' },
     ),
   );
+
+  // Cloudflare Access browser user POST missing Origin, Referer, and X-Requested-With -> blocked
+  assert.throws(
+    () =>
+      verifyCsrfOrigin(new Request(targetUrl, { method: 'POST' }), targetUrl, { type: 'user' }),
+    (err) => err instanceof AuthError && err.code === 'ORIGIN_MISMATCH' && err.status === 403,
+  );
+
+  // Service token & Bearer token CLI POST without Origin/Referer -> allowed
+  for (const apiType of ['service-token', 'bearer-token']) {
+    assert.doesNotThrow(() =>
+      verifyCsrfOrigin(new Request(targetUrl, { method: 'POST' }), targetUrl, { type: apiType }),
+    );
+  }
 });
 
 test('ADMIN_SECRET mode enforces >=32 chars, HKDF key separation, Bearer & HMAC session cookies, and uniform 401', async () => {

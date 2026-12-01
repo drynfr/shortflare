@@ -39,29 +39,55 @@ test('validateTargetUrl allows http/https and blocks dangerous schemes & self-re
     );
   }
 
-  // Block self-redirect to primary, alias, and admin hosts
-  for (const loopHost of ['go.example.com', 'LINK.EXAMPLE.COM', 's.example.org', 'admin.example.com']) {
+  // Block self-redirect to primary, alias, and admin hosts (including trailing-dot variants)
+  for (const loopHost of [
+    'go.example.com',
+    'go.example.com.',
+    'LINK.EXAMPLE.COM',
+    's.example.org',
+    'admin.example.com',
+    'admin.example.com.',
+  ]) {
     assert.throws(
       () => validateTargetUrl(`https://${loopHost}/abc`, hostCfg.allInternalHosts),
       (err) => err instanceof ValidationError && err.code === 'SELF_REDIRECT',
     );
   }
 
-  // Block loopback, private network IPs (RFC1918), and cloud metadata endpoints
+  // Block loopback, trailing-dot localhost, private network IPs (RFC1918), IPv4-mapped IPv6, and metadata endpoints
   for (const privateTarget of [
     'http://127.0.0.1:8080/admin',
     'http://localhost:3000/api',
+    'http://localhost./api',
+    'http://sub.localhost./api',
+    'http://printer.local./',
     'http://169.254.169.254/latest/meta-data/',
     'http://10.0.0.5/internal',
     'http://172.16.5.4/router',
     'http://192.168.1.1/setup',
     'http://[::1]:8787/',
+    'http://[fd00::1]/',
+    'http://[fe80::1]/',
+    'http://[::ffff:127.0.0.1]/',
+    'http://[::ffff:169.254.169.254]/latest/meta-data/',
+    'http://[::ffff:172.16.0.1]/',
+    'http://[::ffff:192.168.1.1]/',
   ]) {
     assert.throws(
       () => validateTargetUrl(privateTarget, hostCfg.allInternalHosts),
       (err) => err instanceof ValidationError && err.code === 'INVALID_URL',
     );
   }
+
+  // Public IPv6 & IPv4-mapped IPv6 remain valid
+  assert.equal(
+    validateTargetUrl('https://[2606:4700:4700::1111]/dns-query', hostCfg.allInternalHosts),
+    'https://[2606:4700:4700::1111]/dns-query',
+  );
+  assert.equal(
+    validateTargetUrl('https://[::ffff:8.8.8.8]/dns-query', hostCfg.allInternalHosts),
+    'https://[::ffff:808:808]/dns-query',
+  );
 });
 
 test('validateSlug normalizes case, enforces pattern, and blocks reserved paths', () => {

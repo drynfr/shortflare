@@ -20,7 +20,7 @@ export const RESERVED_SLUGS = new Set([
   '_go',
 ]);
 
-const RANDOM_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'; // 30 unambiguous chars
+const RANDOM_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'; // 31 unambiguous chars
 const encoder = new TextEncoder();
 
 export class ValidationError extends Error {
@@ -33,7 +33,7 @@ export class ValidationError extends Error {
 }
 
 /**
- * Normalizes a configured hostname string (strips protocol, path, port, and lowercases).
+ * Normalizes a configured hostname string (strips protocol, path, port, trailing dots, and lowercases).
  */
 export function normalizeHostname(raw) {
   if (!raw || typeof raw !== 'string') return '';
@@ -47,7 +47,11 @@ export function normalizeHostname(raw) {
       return cleaned.slice(1, endBracket);
     }
   }
-  return cleaned.split(':')[0];
+  // Unbracketed IPv6 literal (2+ colons, e.g. "::1", "fd00::1", "::ffff:7f00:1")
+  if (cleaned.indexOf(':') !== cleaned.lastIndexOf(':')) {
+    return cleaned;
+  }
+  return cleaned.split(':')[0].replace(/\.+$/, '');
 }
 
 /**
@@ -188,7 +192,7 @@ export function validateSlug(rawSlug) {
  * Generates a cryptographically random unambiguous alphanumeric slug with zero modulo bias.
  */
 export function generateRandomSlug(length = 6) {
-  const maxUnbiased = 240; // Largest multiple of 30 <= 256
+  const maxUnbiased = 256 - (256 % RANDOM_ALPHABET.length); // 248 (largest multiple of 31 <= 256)
   let result = '';
   const buf = new Uint8Array(length * 2);
 
@@ -204,7 +208,7 @@ export function generateRandomSlug(length = 6) {
 }
 
 /**
- * Detects loopback, link-local (169.254.169.254), RFC1918 private IPs, and .localhost targets.
+ * Detects loopback, link-local (169.254.169.254), RFC1918 private IPs, IPv4-mapped IPv6, and .localhost targets.
  */
 export function isPrivateOrReservedHost(rawHost) {
   const host = normalizeHostname(rawHost);
@@ -221,21 +225,30 @@ export function isPrivateOrReservedHost(rawHost) {
     return true;
   }
 
-  // IPv6 private / link-local / IPv4-mapped loopback
+  // IPv6 private / link-local / expanded loopback / IPv4-mapped IPv6 (both hex and dotted forms)
   if (host.includes(':')) {
     if (
+      /^(?:0+:){7}0*[01]$/.test(host) ||
       host.startsWith('fc') ||
       host.startsWith('fd') ||
       host.startsWith('fe8') ||
       host.startsWith('fe9') ||
       host.startsWith('fea') ||
-      host.startsWith('feb') ||
-      host.startsWith('::ffff:127.') ||
-      host.startsWith('::ffff:10.') ||
-      host.startsWith('::ffff:192.168.') ||
-      host.startsWith('::ffff:169.254.')
+      host.startsWith('feb')
     ) {
       return true;
+    }
+
+    const hexMapped = host.match(/^(?:::ffff:|0:0:0:0:0:ffff:)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (hexMapped) {
+      const hi = parseInt(hexMapped[1], 16);
+      const lo = parseInt(hexMapped[2], 16);
+      return isPrivateOrReservedHost(`${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`);
+    }
+
+    const dottedMapped = host.match(/^(?:::ffff:|0:0:0:0:0:ffff:)(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+    if (dottedMapped) {
+      return isPrivateOrReservedHost(dottedMapped[1]);
     }
   }
 

@@ -2,6 +2,17 @@
 
 All notable changes to **ShortFlare** will be documented in this file.
 
+## [1.1.1] - 2026-12-02
+
+### Security
+- **HTTPS & HSTS on `ADMIN_HOST`:** Enforced `https:` on `ADMIN_HOST` (`301` redirect for browser navigations, `403 HTTPS_REQUIRED` for plaintext `/api/*` calls) and added `Strict-Transport-Security: max-age=31536000`.
+- **Host & IPv6 Normalization:** Stripped trailing dots in `normalizeHostname` (preventing `localhost.` or trailing-dot self-redirect bypasses), preserved unbracketed IPv6 literals so ULA/link-local (`fd00::/8`, `fe80::/10`) checks never strip colons, and parsed hex/dotted `::ffff:` IPv4-mapped IPv6 literals in `isPrivateOrReservedHost`.
+- **CSRF & Public 404 CSP:** Extended `X-Requested-With` fallback CSRF verification to Cloudflare Access browser users (`type === 'user'`) and added a strict `Content-Security-Policy` header to public `404` HTML responses.
+
+### Fixed
+- Corrected random slug rejection threshold from `240` to `248` (`256 - (256 % 31)`) in both Worker and client generators to eliminate modulo bias across the 31-character unambiguous alphabet.
+- Clarified write-time vs redirect-time URL checks and stateless session revocation in `SECURITY.md` and `README.md`.
+
 ## [1.1.0] - 2026-11-30
 
 ### Added

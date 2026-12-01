@@ -19,7 +19,7 @@ const shortExpiryDateFmt = new Intl.DateTimeFormat(undefined, {
 const state = {
   config: {
     appName: 'ShortFlare',
-    version: '1.1.0',
+    version: '1.1.1',
     repoUrl: 'https://github.com/drynfr/shortflare',
     authMode: 'cf-access',
     publicHost: window.location.host,
@@ -210,12 +210,13 @@ async function apiFetch(path, options = {}) {
    Date, Countdown & URL Helpers
    ========================================================================== */
 function generateClientSlug(length = 6) {
+  const maxUnbiased = 256 - (256 % RANDOM_CHARS.length); // 248 (largest multiple of 31 <= 256)
   const buf = new Uint8Array(length * 2);
   let out = '';
   while (out.length < length) {
     crypto.getRandomValues(buf);
     for (let i = 0; i < buf.length && out.length < length; i++) {
-      if (buf[i] < 240) {
+      if (buf[i] < maxUnbiased) {
         out += RANDOM_CHARS[buf[i] % RANDOM_CHARS.length];
       }
     }
@@ -790,7 +791,7 @@ function renderPagination(totalFiltered, startIdx, shownCount, totalPages) {
    Boot, Auth Gate & CRUD Flows
    ========================================================================== */
 function syncFooterVersion(appName, version, repoUrl) {
-  const label = `${appName || 'ShortFlare'} ${version || '1.1.0'}`;
+  const label = `${appName || 'ShortFlare'} ${version || '1.1.1'}`;
   for (const node of document.querySelectorAll('.js-version-label')) {
     node.textContent = label;
     if (repoUrl) {

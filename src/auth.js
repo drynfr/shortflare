@@ -323,7 +323,7 @@ export async function verifyAdminAuth(request, url, env = {}, options = {}) {
 
 /**
  * Verifies Origin / Referer on state-changing requests (CSRF defense-in-depth).
- * Cookie-authenticated browser mutations MUST present either a matching Origin/Referer OR X-Requested-With.
+ * Browser-authenticated mutations (session cookie or Access user) MUST present Origin/Referer OR X-Requested-With.
  */
 export function verifyCsrfOrigin(request, url, authContext = null) {
   const method = request.method.toUpperCase();
@@ -361,8 +361,8 @@ export function verifyCsrfOrigin(request, url, authContext = null) {
     return;
   }
 
-  // If authenticated via browser session cookie and both Origin & Referer were stripped, require custom XHR header
-  if (authContext && authContext.type === 'session-cookie') {
+  // If authenticated via browser session (cookie or Cloudflare Access user) and Origin/Referer were stripped, require XHR header
+  if (authContext && (authContext.type === 'session-cookie' || authContext.type === 'user')) {
     if (request.headers.get('X-Requested-With') !== 'ShortFlare') {
       throw new AuthError('Forbidden', 'ORIGIN_MISMATCH', 403);
     }

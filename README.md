@@ -39,7 +39,7 @@ ShortFlare runs on Cloudflare's Free Tier with a fast, zero-dependency Admin SPA
 - **1 Domain Zone on Cloudflare:** Your root site (`example.com`) stays untouched. You only attach two subdomains:
   - `go.example.com` for public short link redirects (`GET /:slug` -> `302`).
   - `admin.example.com` for the private Admin Dashboard and REST API.
-- **Auth Choice:** Use a `32+` character **`ADMIN_SECRET`** (no billing card required) **or** Cloudflare Zero Trust Access (Free up to 50 users).
+- **Auth Choice:** Use a random `32+` character **`ADMIN_SECRET`** (e.g., `openssl rand -hex 32`, no billing card required) **or** Cloudflare Zero Trust Access (Free up to 50 users).
 - **Recommended Edge Protection:** Add 1 free Cloudflare WAF Rate Limiting rule on `POST /api/auth/login` (see [Cloudflare Setup](./docs/cloudflare-setup.md#optional-free-waf-rate-limiting-rule)).
 - **GitHub Account:** Used for repository hosting or Cloudflare Workers Builds auto-deploy.
 
